@@ -1,0 +1,15 @@
+services:
+  app:
+    build: .
+    ports:
+      - "3000:3000"
+    environment:
+      DATABASE_URL: file:/app/data/zycrm.db
+      SESSION_SECRET: ${SESSION_SECRET:-local-development-only-change-me}
+    volumes:
+      - .:/app
+      - /app/node_modules
+      - zycrm-data:/app/data
+
+volumes:
+  zycrm-data:

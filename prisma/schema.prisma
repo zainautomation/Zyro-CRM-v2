@@ -1,0 +1,563 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model Workspace {
+  id        String     @id @default(cuid())
+  name      String
+  timezone  String     @default("UTC")
+  currency  String     @default("USD")
+  createdAt DateTime   @default(now())
+  users     User[]
+  roles     Role[]
+  teams     Team[]
+  auditLogs AuditLog[]
+  contacts  Contact[]
+  companies Company[]
+  activities Activity[]
+  properties CustomProperty[]
+  pipelines  Pipeline[]
+  deals      Deal[]
+  leads      Lead[]
+  tasks      Task[]
+  apiKeys    ApiKey[]
+  webhooks   Webhook[]
+  incomingWebhooks IncomingWebhook[]
+  apiUsage   ApiUsage[]
+  marketingLists MarketingList[]
+  emailCampaigns EmailCampaign[]
+  marketingForms MarketingForm[]
+  sequences  Sequence[]
+  trackingEvents TrackingEvent[]
+  notifications Notification[]
+}
+
+model MarketingList {
+  id          String   @id @default(cuid())
+  workspaceId String
+  name        String
+  type        String
+  rules       String   @default("[]")
+  createdAt   DateTime @default(now())
+  workspace   Workspace @relation(fields: [workspaceId], references: [id])
+
+  @@unique([workspaceId, name])
+  @@index([workspaceId, type])
+}
+
+model EmailCampaign {
+  id          String   @id @default(cuid())
+  workspaceId String
+  name        String
+  subject     String
+  subjectB    String?
+  html        String   @default("")
+  status      String   @default("Draft")
+  scheduledAt DateTime?
+  listId      String?
+  sentAt      DateTime?
+  createdAt   DateTime @default(now())
+  workspace   Workspace @relation(fields: [workspaceId], references: [id])
+  analytics   CampaignAnalytics[]
+
+  @@index([workspaceId, status])
+}
+
+model CampaignAnalytics {
+  id          String   @id @default(cuid())
+  campaignId  String
+  sent        Int      @default(0)
+  delivered   Int      @default(0)
+  opens       Int      @default(0)
+  clicks      Int      @default(0)
+  replies     Int      @default(0)
+  unsubscribes Int     @default(0)
+  bounces     Int      @default(0)
+  campaign    EmailCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  @@unique([campaignId])
+}
+
+model MarketingForm {
+  id          String   @id @default(cuid())
+  workspaceId String
+  name        String
+  fields      String   @default("[]")
+  active      Boolean  @default(true)
+  submissions Int      @default(0)
+  createdAt   DateTime @default(now())
+  workspace   Workspace @relation(fields: [workspaceId], references: [id])
+  formSubmissions FormSubmission[]
+
+  @@unique([workspaceId, name])
+  @@index([workspaceId, active])
+}
+
+model FormSubmission {
+  id          String   @id @default(cuid())
+  formId      String
+  email       String
+  payload     String   @default("{}")
+  createdAt   DateTime @default(now())
+  form        MarketingForm @relation(fields: [formId], references: [id], onDelete: Cascade)
+
+  @@index([formId, createdAt])
+}
+
+model Sequence {
+  id          String   @id @default(cuid())
+  workspaceId String
+  name        String
+  steps       String   @default("[]")
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  workspace   Workspace @relation(fields: [workspaceId], references: [id])
+  enrollments SequenceEnrollment[]
+
+  @@index([workspaceId, active])
+}
+
+model SequenceEnrollment {
+  id          String   @id @default(cuid())
+  sequenceId  String
+  contactId   String
+  status      String   @default("Active")
+  step        Int      @default(0)
+  nextAt      DateTime?
+  createdAt   DateTime @default(now())
+  sequence    Sequence @relation(fields: [sequenceId], references: [id], onDelete: Cascade)
+
+  @@unique([sequenceId, contactId])
+  @@index([status, nextAt])
+}
+
+model TrackingEvent {
+  id          String   @id @default(cuid())
+  workspaceId String
+  type        String
+  campaignId  String?
+  contactId   String?
+  targetUrl   String?
+  createdAt   DateTime @default(now())
+  workspace   Workspace @relation(fields: [workspaceId], references: [id])
+
+  @@index([workspaceId, type])
+  @@index([workspaceId, campaignId])
+}
+
+model Pipeline {
+  id          String   @id @default(cuid())
+  workspaceId String
+  name        String
+  objectType  String
+  createdAt   DateTime @default(now())
+  workspace   Workspace @relation(fields: [workspaceId], references: [id])
+  stages      Stage[]
+  deals       Deal[]
+
+  @@unique([workspaceId, name, objectType])
+  @@index([workspaceId, objectType])
+}
+
+model Stage {
+  id         String   @id @default(cuid())
+  pipelineId String
+  name       String
+  order      Int
+  probability Int     @default(0)
+  isWon      Boolean  @default(false)
+  isLost     Boolean  @default(false)
+  pipeline   Pipeline @relation(fields: [pipelineId], references: [id], onDelete: Cascade)
+  deals      Deal[]
+  history    StageHistory[]
+
+  @@index([pipelineId, order])
+}
+
+model Deal {
+  id          String   @id @default(cuid())
+  workspaceId String
+  name        String
+  amount      Float?
+  currency    String   @default("USD")
+  pipelineId  String
+  stageId     String
+  closeDate   DateTime?
+  ownerId     String?
+  companyId   String?
+  dealType    String?
+  priority    String   @default("Medium")
+  lostReason  String?
+  lostNote    String?
+  custom      String   @default("{}")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  workspace   Workspace @relation(fields: [workspaceId], references: [id])
+  pipeline    Pipeline @relation(fields: [pipelineId], references: [id])
+  stage       Stage    @relation(fields: [stageId], references: [id])
+  contacts    DealContact[]
+  history     StageHistory[]
+  tasks       Task[]
+  activities  Activity[]
+  company     Company? @relation(fields: [companyId], references: [id], onDelete: SetNull)
+
+  @@index([workspaceId, ownerId])
+  @@index([workspaceId, stageId])
+  @@index([workspaceId, closeDate])
+}
+
+model DealContact {
+  dealId    String
+  contactId String
+  deal      Deal    @relation(fields: [dealId], references: [id], onDelete: Cascade)
+
+  @@id([dealId, contactId])
+  @@index([contactId])
+}
+
+model StageHistory {
+  id        String   @id @default(cuid())
+  dealId    String
+  stageId   String
+  enteredAt DateTime @default(now())
+  exitedAt  DateTime?
+  deal      Deal     @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  stage     Stage    @relation(fields: [stageId], references: [id])
+
+  @@index([dealId, enteredAt])
+}
+
+model Lead {
+  id               String   @id @default(cuid())
+  workspaceId      String
+  contactId        String
+  companyId        String?
+  status           String   @default("New")
+  leadType         String
+  source           String?
+  score            Int      @default(0)
+  ownerId          String?
+  contactOwnerId   String?
+  externalSource   String?
+  externalLeadId   String?
+  externalCampaignId String?
+  convertedDealId  String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  workspace        Workspace @relation(fields: [workspaceId], references: [id])
+  tasks            Task[]
+  activities       Activity[]
+
+  @@unique([workspaceId, externalLeadId])
+  @@index([workspaceId, ownerId])
+  @@index([workspaceId, status])
+}
+
+model Task {
+  id          String   @id @default(cuid())
+  workspaceId String
+  title       String
+  description String?
+  type        String   @default("To-do")
+  dueAt       DateTime?
+  priority    String   @default("Medium")
+  status      String   @default("Not started")
+  assigneeId  String?
+  contactId   String?
+  companyId   String?
+  dealId      String?
+  leadId      String?
+  reminderAt  DateTime?
+  recurring   String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  workspace   Workspace @relation(fields: [workspaceId], references: [id])
+  deal        Deal?     @relation(fields: [dealId], references: [id], onDelete: SetNull)
+  lead        Lead?     @relation(fields: [leadId], references: [id], onDelete: SetNull)
+
+  @@index([workspaceId, assigneeId])
+  @@index([workspaceId, dueAt])
+  @@index([workspaceId, status])
+}
+
+model Contact {
+  id             String     @id @default(cuid())
+  workspaceId    String
+  firstName      String?
+  lastName       String?
+  email          String?
+  phone          String?
+  jobTitle       String?
+  companyId      String?
+  ownerId        String?
+  lifecycleStage String     @default("Lead")
+  leadSource     String?
+  linkedinUrl    String?
+  address        String?
+  tags           String     @default("[]")
+  marketingStatus String    @default("subscribed")
+  custom         String     @default("{}")
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+  workspace      Workspace  @relation(fields: [workspaceId], references: [id])
+  company        Company?   @relation(fields: [companyId], references: [id])
+  activities     Activity[]
+
+  @@unique([workspaceId, email])
+  @@index([workspaceId, ownerId])
+  @@index([workspaceId, createdAt])
+}
+
+model Company {
+  id            String     @id @default(cuid())
+  workspaceId   String
+  name          String
+  domain        String?
+  industry      String?
+  size          String?
+  annualRevenue String?
+  country       String?
+  city          String?
+  phone         String?
+  linkedinUrl   String?
+  ownerId       String?
+  lifecycleStage String    @default("Lead")
+  parentId      String?
+  custom        String     @default("{}")
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+  workspace     Workspace  @relation(fields: [workspaceId], references: [id])
+  parent        Company?   @relation("CompanyParent", fields: [parentId], references: [id])
+  children      Company[]  @relation("CompanyParent")
+  contacts      Contact[]
+  activities    Activity[]
+  deals         Deal[]
+
+  @@unique([workspaceId, domain])
+  @@index([workspaceId, ownerId])
+  @@index([workspaceId, createdAt])
+}
+
+model CustomProperty {
+  id          String    @id @default(cuid())
+  workspaceId String
+  objectType  String
+  name        String
+  key         String
+  type        String
+  required    Boolean   @default(false)
+  options     String    @default("[]")
+  archived    Boolean   @default(false)
+  workspace   Workspace @relation(fields: [workspaceId], references: [id])
+
+  @@unique([workspaceId, objectType, key])
+  @@index([workspaceId, objectType])
+}
+
+model Activity {
+  id          String    @id @default(cuid())
+  workspaceId String
+  type        String
+  body        String?
+  userId      String?
+  contactId   String?
+  companyId   String?
+  dealId      String?
+  leadId      String?
+  meta        String    @default("{}")
+  createdAt   DateTime  @default(now())
+  workspace   Workspace @relation(fields: [workspaceId], references: [id])
+  contact     Contact?  @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  company     Company?  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  deal        Deal?     @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  lead        Lead?     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, contactId])
+  @@index([workspaceId, companyId])
+  @@index([workspaceId, createdAt])
+  @@index([workspaceId, dealId])
+  @@index([workspaceId, leadId])
+}
+
+model Role {
+  id          String   @id @default(cuid())
+  workspaceId String
+  name        String
+  isSystem    Boolean  @default(false)
+  permissions String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id])
+  users       User[]
+  apiKeys     ApiKey[]
+
+  @@unique([workspaceId, name])
+  @@index([workspaceId])
+}
+
+model Team {
+  id          String       @id @default(cuid())
+  workspaceId String
+  name        String
+  workspace   Workspace    @relation(fields: [workspaceId], references: [id])
+  members     TeamMember[]
+
+  @@unique([workspaceId, name])
+  @@index([workspaceId])
+}
+
+model TeamMember {
+  userId String
+  teamId String
+  isLead Boolean @default(false)
+  user   User @relation(fields: [userId], references: [id])
+  team   Team @relation(fields: [teamId], references: [id])
+
+  @@id([userId, teamId])
+}
+
+model User {
+  id           String       @id @default(cuid())
+  workspaceId  String
+  email        String
+  name         String
+  passwordHash String?
+  roleId       String
+  status       String       @default("INVITED")
+  lastLoginAt  DateTime?
+  createdAt    DateTime     @default(now())
+  workspace    Workspace    @relation(fields: [workspaceId], references: [id])
+  role         Role         @relation(fields: [roleId], references: [id])
+  teams        TeamMember[]
+  auditLogs    AuditLog[]
+  notifications Notification[]
+
+  @@unique([workspaceId, email])
+  @@index([workspaceId, roleId])
+}
+
+model Notification {
+  id          String   @id @default(cuid())
+  workspaceId String
+  userId      String
+  title       String
+  body        String?
+  href        String?
+  readAt      DateTime?
+  createdAt   DateTime @default(now())
+  workspace  Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt, createdAt])
+  @@index([workspaceId, createdAt])
+}
+
+model ApiKey {
+  id          String    @id @default(cuid())
+  workspaceId String
+  name        String
+  keyHash     String
+  prefix      String
+  roleId      String
+  expiresAt   DateTime?
+  lastUsedAt  DateTime?
+  revokedAt   DateTime?
+  role        Role      @relation(fields: [roleId], references: [id])
+  workspace   Workspace @relation(fields: [workspaceId], references: [id])
+
+  @@index([workspaceId, keyHash])
+}
+
+model ApiUsage {
+  id          String   @id @default(cuid())
+  workspaceId String
+  apiKeyId    String?
+  method      String
+  path        String
+  status      Int
+  createdAt   DateTime @default(now())
+  workspace   Workspace @relation(fields: [workspaceId], references: [id])
+
+  @@index([workspaceId, createdAt])
+  @@index([apiKeyId, createdAt])
+}
+
+model Webhook {
+  id          String   @id @default(cuid())
+  workspaceId String
+  url         String
+  secret      String
+  description String?
+  events      String   @default("[]")
+  active      Boolean  @default(true)
+  failureCount Int     @default(0)
+  createdAt   DateTime @default(now())
+  workspace   Workspace @relation(fields: [workspaceId], references: [id])
+  deliveries  WebhookDelivery[]
+
+  @@index([workspaceId, active])
+}
+
+model WebhookDelivery {
+  id          String   @id @default(cuid())
+  webhookId   String
+  eventId     String
+  eventType   String
+  statusCode  Int?
+  attempts    Int      @default(0)
+  durationMs  Int?
+  requestBody String
+  responseBody String?
+  createdAt   DateTime @default(now())
+  webhook     Webhook  @relation(fields: [webhookId], references: [id], onDelete: Cascade)
+
+  @@index([webhookId, createdAt])
+}
+
+model IncomingWebhook {
+  id          String   @id @default(cuid())
+  workspaceId String
+  provider    String
+  tokenHash   String
+  secret      String?
+  active      Boolean  @default(true)
+  mappedCategories String @default("[\"Interested\",\"Meeting Booked\"]")
+  createdAt   DateTime @default(now())
+  workspace   Workspace @relation(fields: [workspaceId], references: [id])
+  deliveries  IncomingWebhookDelivery[]
+
+  @@index([workspaceId, provider])
+  @@unique([workspaceId, provider])
+}
+
+model IncomingWebhookDelivery {
+  id          String   @id @default(cuid())
+  incomingWebhookId String
+  receivedAt  DateTime @default(now())
+  leadEmail   String?
+  category    String?
+  result      String
+  payload     String
+  attempts    Int      @default(0)
+  incomingWebhook IncomingWebhook @relation(fields: [incomingWebhookId], references: [id], onDelete: Cascade)
+
+  @@index([incomingWebhookId, receivedAt])
+}
+
+model AuditLog {
+  id          String    @id @default(cuid())
+  workspaceId String
+  userId      String?
+  action      String
+  object      String
+  objectId    String?
+  diff        String?
+  ip          String?
+  createdAt   DateTime  @default(now())
+  workspace   Workspace @relation(fields: [workspaceId], references: [id])
+  user        User?     @relation(fields: [userId], references: [id])
+
+  @@index([workspaceId, createdAt])
+}
